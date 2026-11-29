@@ -1,0 +1,15 @@
+name: saccade-benchmark
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - scipy
+  - pandas
+  - matplotlib
+  - pytest
+  - ruff
+  - pre-commit
+  - pip
+  - pip:
+      - -e .
