@@ -12,13 +12,20 @@ import pandas as pd
 
 from saccade_benchmark.detectors import engbert_kliegl, ivt
 from saccade_benchmark.io import load_all
-from saccade_benchmark.plots import plot_example, plot_summary, plot_tuning_curve
+from saccade_benchmark.plots import (
+    plot_delta,
+    plot_example,
+    plot_study,
+    plot_summary,
+    plot_tuning_curve,
+)
 from saccade_benchmark.preprocess import (
     central_difference_velocity,
     five_point_velocity,
     speed,
 )
 from saccade_benchmark.splits import split_by_participant
+from saccade_benchmark.study import run_study, summarize_study
 from saccade_benchmark.tuning import ceiling_table, score_table, summarize, tune
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -111,6 +118,20 @@ def main() -> None:
     main_tbl = summary[summary.pso == "exclude"]
     print(main_tbl[["kappa", "f1_saccade", "f1_fixation", "event_f1"]].round(3).to_string())
     plot_summary(main_tbl, FIGURES / "main_comparison.png")
+
+    print("Filtering study (this takes a few minutes) ...")
+    study = run_study(recs, {r.name for r in train}, seed=SEED)
+    study.to_csv(RESULTS / "filtering_scores.csv", index=False)
+    ssum, sdelta, kf_sg = summarize_study(study, seed=SEED)
+    kf_sg.to_csv(RESULTS / "filtering_kalman_minus_savgol.csv", index=False)
+    ssum.to_csv(RESULTS / "filtering_summary.csv", index=False)
+    sdelta.to_csv(RESULTS / "filtering_delta_vs_none.csv", index=False)
+    plot_study(ssum, "kappa", "sample-level kappa", FIGURES / "filtering_kappa.png")
+    plot_study(ssum, "event_f1", "event F1", FIGURES / "filtering_event_f1.png")
+    plot_delta(sdelta, "kappa", "Δ kappa vs no filter", FIGURES / "filtering_delta_kappa.png")
+    plot_delta(
+        sdelta, "event_f1", "Δ event F1 vs no filter", FIGURES / "filtering_delta_event_f1.png"
+    )
 
 
 if __name__ == "__main__":

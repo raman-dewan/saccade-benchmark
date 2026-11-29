@@ -80,3 +80,91 @@ def plot_summary(summary: pd.DataFrame, path) -> None:
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+FILTER_STYLE = {
+    "none": ("#555555", "o", "no filter"),
+    "savgol": ("#d95f02", "s", "Savitzky-Golay"),
+    "kalman": ("#1b9e77", "^", "Kalman + RTS"),
+}
+
+
+def plot_study(summary: pd.DataFrame, metric: str, ylabel: str, path) -> None:
+    """Metric vs added noise; columns = sampling rate, rows = detector, lines = estimator."""
+    dets = list(summary["detector"].unique())
+    rates = sorted(summary["rate"].unique(), reverse=True)
+    fig, axes = plt.subplots(
+        len(dets), len(rates), figsize=(3 * len(rates), 2.6 * len(dets)), sharex=True, sharey=True
+    )
+    axes = np.atleast_2d(axes)
+    for i, d in enumerate(dets):
+        for j, rate in enumerate(rates):
+            ax = axes[i, j]
+            for f, (color, marker, label) in FILTER_STYLE.items():
+                g = summary[
+                    (summary.detector == d) & (summary["rate"] == rate) & (summary["filter"] == f)
+                ].sort_values("noise")
+                ax.errorbar(
+                    g["noise"],
+                    g[metric],
+                    yerr=[g[metric] - g[f"{metric}_lo"], g[f"{metric}_hi"] - g[metric]],
+                    color=color,
+                    marker=marker,
+                    ms=4,
+                    lw=1.2,
+                    capsize=2,
+                    label=label,
+                )
+            if i == 0:
+                ax.set_title(f"{rate} Hz", fontsize=10)
+            if j == 0:
+                ax.set_ylabel(f"{d}\n{ylabel}")
+            if i == len(dets) - 1:
+                ax.set_xlabel("added noise SD (deg)")
+            ax.grid(alpha=0.3)
+    axes[0, 0].legend(fontsize=7, loc="lower left")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def plot_delta(delta: pd.DataFrame, metric: str, ylabel: str, path) -> None:
+    """Paired improvement over no filter vs added noise (CI over test recordings)."""
+    dets = list(delta["detector"].unique())
+    rates = sorted(delta["rate"].unique(), reverse=True)
+    fig, axes = plt.subplots(
+        len(dets), len(rates), figsize=(3 * len(rates), 2.6 * len(dets)), sharex=True, sharey=True
+    )
+    axes = np.atleast_2d(axes)
+    for i, d in enumerate(dets):
+        for j, rate in enumerate(rates):
+            ax = axes[i, j]
+            ax.axhline(0, color="k", lw=0.8)
+            for f in ("savgol", "kalman"):
+                color, marker, label = FILTER_STYLE[f]
+                g = delta[
+                    (delta.detector == d) & (delta["rate"] == rate) & (delta["filter"] == f)
+                ].sort_values("noise")
+                m = f"d_{metric}"
+                ax.errorbar(
+                    g["noise"],
+                    g[m],
+                    yerr=[g[m] - g[f"{m}_lo"], g[f"{m}_hi"] - g[m]],
+                    color=color,
+                    marker=marker,
+                    ms=4,
+                    lw=1.2,
+                    capsize=2,
+                    label=label,
+                )
+            if i == 0:
+                ax.set_title(f"{rate} Hz", fontsize=10)
+            if j == 0:
+                ax.set_ylabel(f"{d}\n{ylabel}")
+            if i == len(dets) - 1:
+                ax.set_xlabel("added noise SD (deg)")
+            ax.grid(alpha=0.3)
+    axes[0, 0].legend(fontsize=7, loc="upper left")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)

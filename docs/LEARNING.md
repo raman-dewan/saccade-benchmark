@@ -70,3 +70,40 @@ suggestive, not proven.
    saccades. It is tuned on training data.
 3. *Why is the threshold an ellipse?* Noise differs on the x and y axes, so each axis is normalised by its own
    sigma before combining.
+
+## v0.3.0 — the filtering study (Savitzky–Golay vs Kalman + RTS)
+
+**Why filter?** Velocity is a derivative, and derivatives amplify noise (at 500 Hz, noise of 0.4° SD becomes
+~140°/s of velocity noise — comparable to a small saccade). Smoothing before differentiating trades a little
+blurring of saccade edges for much less noise.
+
+**Savitzky–Golay.** Slide a window over the signal, fit a low-order polynomial (order 2–3) by least squares,
+and read the derivative of that polynomial at the window centre. One call to `scipy.signal.savgol_filter(deriv=1)`.
+With a 3-sample window and order 2 it is exactly the central difference — so "no smoothing" is inside the search space.
+
+**Kalman filter + RTS smoother.** Model the eye as moving at (nearly) constant velocity: state = [position, velocity];
+each step, velocity may change by random "acceleration noise" (strength *q*); we observe position with noise
+variance *r*. The Kalman filter alternates *predict* and *update* using the Kalman gain, which weighs the model
+against the measurement. The RTS smoother then runs backwards so every estimate also uses *future* samples (offline
+only, which is fine here). Large *q* = trust the data (follows saccades), small *q* = trust the model (smooth).
+Missing samples (blinks) just skip the update step, so the model bridges the gap.
+
+**Fair comparison.** Every method gets the same tuning budget: smoothing parameter and detector threshold are
+chosen on training recordings *separately for every noise level and sampling rate*, then scored on held-out
+recordings. Otherwise, "filtered" would win simply because it had more knobs tuned.
+
+**Degradation.** Downsampling uses an anti-aliasing low-pass (polyphase FIR) first — without it, fast components
+fold back ("alias") into the low-rate signal. Noise is added *after* downsampling, i.e. at the target tracker's own rate.
+
+**What we found (see README for the numbers).** At 500/250 Hz, filtering rescues detection when noise is high
+(Δkappa up to ~+0.5); at 120 and 60 Hz it barely helps, because there is little noise relative to the saccade
+signal after decimation and temporal resolution is the bottleneck. Kalman+RTS and Savitzky–Golay were statistically indistinguishable:
+differences ≤ ~0.02 kappa with CIs spanning zero. That is expected — both are, at heart, tuned low-pass differentiators.
+
+### Interview questions
+1. *Why use an RTS smoother rather than just a Kalman filter?* The filter only uses past samples and lags behind
+   saccade onsets; the smoother also uses future samples. Offline analysis can afford that.
+2. *Why downsample with an anti-aliasing filter?* Without it, energy above the new Nyquist frequency aliases into
+   the signal and creates fake velocity content; real low-rate trackers have analog/optical low-pass behaviour.
+3. *Why tune the filter separately per noise condition?* The best smoothing strength depends on the noise level;
+   a fixed filter would be over-smoothing in clean data and under-smoothing in noisy data, biasing the comparison.

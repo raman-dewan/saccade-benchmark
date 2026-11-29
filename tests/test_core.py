@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+from saccade_benchmark.degrade import add_noise, downsample
 from saccade_benchmark.detectors import engbert_kliegl, ivt, noise_sigma
 from saccade_benchmark.evaluation import (
     cohen_kappa,
@@ -12,6 +13,14 @@ from saccade_benchmark.evaluation import (
     match_events,
 )
 from saccade_benchmark.events import mask_to_events, remove_short
+from saccade_benchmark.filters import (
+    kalman_rts,
+    sg_window_samples,
+    velocity_kalman,
+    velocity_none,
+    velocity_savgol,
+)
+from saccade_benchmark.io import Recording
 from saccade_benchmark.preprocess import (
     central_difference_velocity,
     five_point_velocity,
@@ -143,3 +152,76 @@ def test_five_point_velocity_of_ramp_and_edges():
     fs = 500.0
     v = five_point_velocity(20.0 * np.arange(50) / fs, fs)
     assert np.allclose(v[2:-2], 20.0) and np.isnan(v[:2]).all() and np.isnan(v[-2:]).all()
+
+
+# ---------------------------------------------------------------- filtering (v0.3.0)
+
+
+def test_kalman_rts_tracks_clean_constant_velocity():
+    fs = 250.0
+    t = np.arange(500) / fs
+    pos = 3.0 + 12.0 * t
+    p, v = kalman_rts(pos, fs, q=1e3, r=1e-6)
+    assert np.allclose(p, pos, atol=1e-2)
+    assert np.allclose(v[10:-10], 12.0, atol=0.05)
+
+
+def test_kalman_rts_reduces_noise_and_beats_filter_only_at_start():
+    fs = 500.0
+    t = np.arange(1000) / fs
+    rng = np.random.default_rng(0)
+    truth = 5.0 * t
+    z = truth + rng.normal(0, 0.1, t.size)
+    p, v = kalman_rts(z, fs, q=10.0)
+    assert np.std(p - truth) < 0.5 * np.std(z - truth)
+    # RTS smoothing uses future data: velocity near the start is as good as in the middle
+    assert abs(np.mean(v[:50]) - 5.0) < 1.0
+
+
+def test_kalman_bridges_nan_gaps():
+    fs = 250.0
+    pos = 2.0 * np.arange(200) / fs
+    pos_gap = pos.copy()
+    pos_gap[80:90] = np.nan
+    p, _ = kalman_rts(pos_gap, fs, q=1e2, r=1e-4)
+    assert np.allclose(p[80:90], pos[80:90], atol=0.05)
+
+
+def test_savgol_velocity_of_quadratic_is_exact():
+    fs = 500.0
+    t = np.arange(200) / fs
+    v = velocity_savgol(1.0 + 3.0 * t + 40.0 * t**2, fs, window_ms=30, polyorder=2)
+    assert np.allclose(v[5:-5], 3.0 + 80.0 * t[5:-5], atol=1e-6)
+
+
+def test_savgol_window_mapping():
+    assert sg_window_samples(20, 500, 2) == 11
+    assert sg_window_samples(10, 60, 2) == 3  # never below polyorder + 1, always odd
+
+
+def test_filtering_reduces_noise_in_velocity_on_synthetic_saccades():
+    tr = make_trace(noise_sd=0.05, seed=5)
+    truth_v = np.gradient(make_trace(noise_sd=0.0).x, 1 / tr.fs)
+    raw = velocity_none(tr.x, tr.fs)
+    for v in (velocity_savgol(tr.x, tr.fs, 30), velocity_kalman(tr.x, tr.fs, q=1e5)):
+        assert np.nanstd(v - truth_v) < np.nanstd(raw - truth_v)
+
+
+def test_downsample_rate_length_and_antialiasing():
+    fs = 500.0
+    t = np.arange(5000) / fs
+    # 100 Hz tone would alias into the 60 Hz band if not low-pass filtered (Nyquist = 30 Hz)
+    x = np.sin(2 * np.pi * 100 * t)
+    rec = Recording("s", "s", fs, x, x.copy(), {"MN": np.ones(5000, int), "RA": np.ones(5000, int)})
+    low = downsample(rec, 60.0)
+    assert low.fs == 60.0 and abs(len(low) - 600) <= 1
+    assert np.std(low.x_deg[30:-30]) < 0.05  # strongly attenuated, not aliased
+    assert downsample(rec, 500.0) is rec
+
+
+def test_add_noise_is_seeded_and_has_requested_sd():
+    n = 20000
+    rec = Recording("s", "s", 500.0, np.zeros(n), np.zeros(n), {})
+    a = add_noise(rec, 0.2, np.random.default_rng(1))
+    b = add_noise(rec, 0.2, np.random.default_rng(1))
+    assert np.array_equal(a.x_deg, b.x_deg) and np.std(a.x_deg) == pytest.approx(0.2, rel=0.03)
