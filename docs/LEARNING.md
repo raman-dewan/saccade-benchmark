@@ -41,3 +41,32 @@ reasonably be expected to reach.
 3. *Why does I-VT produce many false saccades on noisy data?* Differentiation amplifies noise, so noise
    spikes cross the threshold; raising the threshold then misses small saccades. This tradeoff is what
    filtering is meant to ease.
+
+## v0.2.0 — Engbert–Kliegl adaptive threshold
+
+**Problem with a fixed threshold.** A noisy recording has higher baseline speed everywhere, so a threshold
+that works for a clean one fires constantly on noise (see the synthetic test where 4x noise makes I-VT
+precision collapse).
+
+**Engbert & Kliegl (2003).** Estimate the noise *from the recording itself*: sigma = sqrt(median(v²) − median(v)²)
+per axis. The median is barely influenced by saccades because they are only ~5% of samples. Then flag a
+sample when (vx/(λσx))² + (vy/(λσy))² > 1 — an *ellipse* in (vx, vy) space instead of a circle, since
+horizontal and vertical noise differ. λ is a multiplier (tuned: 6, matching the paper's choice), and a minimum
+duration (6 ms = 3 samples) removes one-sample spikes. For Gaussian noise this sigma is ≈ 0.67 × the standard
+deviation, so λ = 6 is roughly a 4-SD threshold.
+
+**Two velocity estimates.** Central difference uses 2 neighbours; E&K's original 5-point formula averages two
+central differences, i.e. a built-in smoothing step. That it scores higher (kappa 0.89 vs 0.86) previews the
+filtering study: *smoothing the velocity before thresholding helps*.
+
+**Bootstrap CIs.** With only 5 test recordings, we resample recordings (2000 times) to show how uncertain each
+mean is. The intervals are wide and overlap for neighbouring detectors — differences between EK variants are
+suggestive, not proven.
+
+### Interview questions
+1. *Why use the median instead of the standard deviation for noise?* Saccade samples are huge outliers that
+   inflate the SD (and so the threshold); the median ignores them.
+2. *What does λ trade off?* Small λ catches small saccades but also noise; large λ is clean but misses small
+   saccades. It is tuned on training data.
+3. *Why is the threshold an ellipse?* Noise differs on the x and y axes, so each axis is normalised by its own
+   sigma before combining.

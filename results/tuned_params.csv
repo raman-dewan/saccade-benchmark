@@ -1,0 +1,10 @@
+detector,pso,param
+I-VT,exclude,40.0
+EK (central diff),exclude,6.0
+EK (5-point velocity),exclude,7.0
+I-VT,saccade,30.0
+EK (central diff),saccade,4.5
+EK (5-point velocity),saccade,5.0
+I-VT,fixation,70.0
+EK (central diff),fixation,10.0
+EK (5-point velocity),fixation,12.5

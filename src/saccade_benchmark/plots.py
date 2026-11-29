@@ -59,3 +59,24 @@ def plot_example(
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+def plot_summary(summary: pd.DataFrame, path) -> None:
+    """Bar chart of kappa and event F1 per detector with bootstrap CIs over recordings."""
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.4), sharey=True)
+    for ax, m, title in zip(
+        axes,
+        ["kappa", "event_f1"],
+        ["Sample-level kappa", "Event-level F1 (IoU >= 0.5)"],
+        strict=True,
+    ):
+        y = np.arange(len(summary))
+        err = np.vstack([summary[m] - summary[f"{m}_lo"], summary[f"{m}_hi"] - summary[m]])
+        ax.barh(y, summary[m], xerr=err, color="tab:blue", alpha=0.8, capsize=3)
+        ax.set_yticks(y, summary.index)
+        ax.set_title(title, fontsize=10)
+        ax.set_xlim(0, 1)
+        ax.invert_yaxis()
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)

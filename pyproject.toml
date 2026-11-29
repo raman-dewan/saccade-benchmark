@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "saccade-benchmark"
-version = "0.1.0"
+version = "0.2.0"
 description = "Benchmark of saccade/fixation detection algorithms against expert labels, with a study of temporal filtering under noise and low sampling rates."
 readme = "README.md"
 license = { text = "MIT" }
