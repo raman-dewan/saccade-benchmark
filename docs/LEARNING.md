@@ -107,3 +107,30 @@ differences ≤ ~0.02 kappa with CIs spanning zero. That is expected — both ar
    the signal and creates fake velocity content; real low-rate trackers have analog/optical low-pass behaviour.
 3. *Why tune the filter separately per noise condition?* The best smoothing strength depends on the noise level;
    a fixed filter would be over-smoothing in clean data and under-smoothing in noisy data, biasing the comparison.
+
+## v1.0.0 — validation and what the numbers mean
+
+**Sanity checks.** Before trusting results, compare with something known. Here the two coders' saccade counts
+and durations (377/374, 29/31 ms) match the paper (376/372, 30/31 ms), and human–human kappa is 0.95 in both — so
+the data are read correctly. I-VT kappa (0.72–0.85 depending on PSO handling) brackets the published 0.75.
+The one *mismatch* (3× more I-VT events than the paper) was investigated rather than ignored: raw thresholding
+fragments events because noise crosses the threshold for 1–3 samples; a minimum duration removes this.
+
+**PSO (post-saccadic oscillation).** The eye wobbles briefly after a saccade; humans label it separately. A
+velocity detector either calls it saccade or fixation. Scoring choices like this change kappa by ~0.1, which is
+why we report the variants and why comparing numbers across papers needs care.
+
+**Honest statistics.** 5 test recordings means wide bootstrap CIs. "Kalman is not better than Savitzky–Golay" really
+means "no difference detectable with this data", not "proven equal".
+
+**Findings to say out loud.** Filtering matters when sampling is high and noise is high (Δkappa up to +0.5 at 500 Hz,
+0.4° noise); at ≤120 Hz the limit is temporal resolution; Kalman ≈ Savitzky–Golay.
+
+### Interview questions
+1. *Your Kalman filter didn't beat Savitzky–Golay. Why not?* Both are linear low-pass differentiators; with a
+   constant-velocity model and tuned q, the Kalman/RTS smoother has an effective impulse response similar to a
+   polynomial smoother. Advantages would show with missing data, adaptive q, or non-uniform sampling.
+2. *Why doesn't filtering help at 60 Hz?* Velocity noise scales with sampling rate (σ·fs/√2), so it is already small;
+   the remaining errors come from saccades lasting only 1–2 samples, which no filter can resolve.
+3. *How did you validate the pipeline?* Synthetic signals with known saccades in unit tests; comparison of coder
+   statistics and I-VT kappa to the published paper; inspection of figures; fixed seeds and a from-scratch rebuild.

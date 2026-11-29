@@ -1,0 +1,12 @@
+MN: n=377, mean duration=29 ms
+RA: n=374, mean duration=31 ms
+IVT: n=1262, mean duration=14 ms
+I-VT@45 saccade kappa (PSO=exclude): 0.85
+I-VT@45 saccade kappa (PSO=fixation): 0.72
+I-VT@45 saccade kappa (PSO=saccade): 0.77
+
+Why raw I-VT finds ~3x more saccades than the published I-VT (noise fragmentation):
+I-VT@45, min duration  0 ms: n=1262, mean 14 ms
+I-VT@45, min duration  6 ms: n=772, mean 21 ms
+I-VT@45, min duration 12 ms: n=485, mean 29 ms
+I-VT@45, min duration 20 ms: n=297, mean 38 ms
