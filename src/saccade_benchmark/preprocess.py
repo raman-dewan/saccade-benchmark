@@ -43,3 +43,15 @@ def central_difference_velocity(pos: np.ndarray, fs: float) -> np.ndarray:
 def speed(vx: np.ndarray, vy: np.ndarray) -> np.ndarray:
     """Euclidean gaze speed from velocity components."""
     return np.hypot(vx, vy)
+
+
+def five_point_velocity(pos: np.ndarray, fs: float) -> np.ndarray:
+    """Engbert & Kliegl's (2003) smoothed velocity over five samples.
+
+    ``v[i] = (p[i+2] + p[i+1] - p[i-1] - p[i-2]) * fs / 6``. It averages two central-difference
+    estimates, so it is a mild low-pass differentiator. The two samples at each end are NaN.
+    """
+    p = np.asarray(pos, float)
+    v = np.full(p.shape, np.nan)
+    v[2:-2] = (p[4:] + p[3:-1] - p[1:-3] - p[:-4]) * fs / 6.0
+    return v

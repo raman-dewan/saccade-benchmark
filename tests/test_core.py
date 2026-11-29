@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from saccade_benchmark.detectors import ivt
+from saccade_benchmark.detectors import engbert_kliegl, ivt, noise_sigma
 from saccade_benchmark.evaluation import (
     cohen_kappa,
     evaluate,
@@ -14,6 +14,7 @@ from saccade_benchmark.evaluation import (
 from saccade_benchmark.events import mask_to_events, remove_short
 from saccade_benchmark.preprocess import (
     central_difference_velocity,
+    five_point_velocity,
     pixels_to_degrees,
     speed,
 )
@@ -90,3 +91,55 @@ def test_excluded_labels_do_not_count():
 def test_intercoder_perfect_agreement():
     labels = np.array([1, 1, 2, 2, 1, 5, 1])
     assert intercoder_agreement(labels, labels).kappa == 1.0
+
+
+def _components(tr):
+    return (
+        central_difference_velocity(tr.x, tr.fs),
+        central_difference_velocity(tr.y, tr.fs),
+    )
+
+
+def test_ek_recovers_synthetic_saccades():
+    tr = make_trace(noise_sd=0.01, seed=2)
+    vx, vy = _components(tr)
+    ev = mask_to_events(engbert_kliegl(vx, vy, tr.fs, lam=6.0))
+    assert len(ev) == len(tr.saccades)
+    for (t0, t1), (d0, d1) in zip(tr.saccades, ev, strict=True):
+        assert abs(d0 - t0) <= 4 and abs(d1 - t1) <= 4
+
+
+def test_ek_threshold_adapts_to_noise_level():
+    """With 4x more noise a fixed-lambda EK still finds the saccades; a fixed I-VT threshold
+    tuned for low noise produces many false alarms."""
+    tr = make_trace(noise_sd=0.04, seed=3, amplitudes=(10.0, -12.0, 12.0, -10.0))
+    vx, vy = _components(tr)
+    truth = np.where(tr.truth_mask, 2, 1)
+    ek = evaluate(engbert_kliegl(vx, vy, tr.fs, lam=6.0), truth)
+    fixed = evaluate(ivt(speed(vx, vy), 15.0, tr.fs), truth)
+    assert ek.event_f1 == 1.0
+    assert fixed.event_precision < 0.5
+
+
+def test_ek_min_duration_removes_single_sample_spike():
+    n = 400
+    rng = np.random.default_rng(0)
+    vx, vy = rng.normal(0, 5, n), rng.normal(0, 5, n)
+    vx[200] = 500.0  # one-sample artefact
+    assert not engbert_kliegl(vx, vy, 500.0, lam=6.0, min_duration_ms=6).any()
+    assert engbert_kliegl(vx, vy, 500.0, lam=6.0, min_duration_ms=0)[200]
+
+
+def test_noise_sigma_is_robust_and_scales_as_0p6745_sd():
+    rng = np.random.default_rng(0)
+    v = rng.normal(0, 7.0, 20000)
+    # median(v^2) of a Gaussian is 0.455 sd^2, so the estimator returns ~0.6745 * sd
+    assert noise_sigma(v) == pytest.approx(0.6745 * 7.0, rel=0.05)
+    v[:200] = 800.0  # 1% saccade-like samples barely move the median-based estimate
+    assert noise_sigma(v) == pytest.approx(0.6745 * 7.0, rel=0.1)
+
+
+def test_five_point_velocity_of_ramp_and_edges():
+    fs = 500.0
+    v = five_point_velocity(20.0 * np.arange(50) / fs, fs)
+    assert np.allclose(v[2:-2], 20.0) and np.isnan(v[:2]).all() and np.isnan(v[-2:]).all()
